@@ -469,7 +469,7 @@ function _set_windows_utf8!()
 end
 
 """
-    tui(; port=2828, theme=:kokaku)
+    tui(; port=2828, theme_name=nothing)
 
 Launch the Kaimon TUI. This is a blocking call that takes over the terminal.
 
@@ -478,7 +478,7 @@ connections in `~/.cache/kaimon/sock/`.
 
 # Arguments
 - `port::Int=2828`: Port for the MCP HTTP server
-- `theme::Symbol=:kokaku`: Tachikoma theme name
+- `theme_name::Union{Symbol,Nothing}=nothing`: Tachikoma theme name
 """
 function tui(; port::Int = 2828, theme_name::Union{Symbol,Nothing} = nothing, revise_polling::Bool = false, revise_mod::Any = nothing)
     _set_windows_utf8!()
