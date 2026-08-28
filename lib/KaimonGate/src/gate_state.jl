@@ -167,6 +167,7 @@ const _GATE_CONTEXT = Ref{Union{ZMQ.Context,Nothing}}(nothing)
 const _GATE_SOCKET = Ref{Union{ZMQ.Socket,Nothing}}(nothing)
 const _STREAM_SOCKET = Ref{Union{ZMQ.Socket,Nothing}}(nothing)  # PUB for streaming output
 const _STREAM_ENDPOINT = Ref{String}("")                       # resolved PUB endpoint
+const _DISCOVERY_METADATA_PATH = Ref{Union{String,Nothing}}(nothing)
 const _SESSION_ID = Ref{String}("")
 const _RUNNING = Ref{Bool}(false)
 const _START_TIME = Ref{Float64}(0.0)
@@ -280,4 +281,3 @@ const _ZMQ_TCP_KEEPALIVE_CNT   = 35
 const _ZMQ_TCP_KEEPALIVE_IDLE  = 36
 const _ZMQ_TCP_KEEPALIVE_INTVL = 37
 const _ZMQ_XPUB_VERBOSER       = 78
-

@@ -449,6 +449,7 @@ function _serve(;
     # (embedded/private gates reached via explicit endpoints).
     if discoverable && (mode != :tcp || local_gate)
         mpath = write_metadata(sid, name, endpoint, stream_endpoint; spawned_by, mode)
+        _DISCOVERY_METADATA_PATH[] = mpath
         # Diagnostic: confirms serve() reached the advertise step and WHERE it wrote — so a
         # "never connected" failure can be split into "gate never advertised" vs "advertised
         # but the server didn't discover it". For a SPAWNED gate (server session / extension)
@@ -759,6 +760,7 @@ function _cleanup()
 
     # Remove files
     cleanup_files(_SESSION_ID[])
+    _DISCOVERY_METADATA_PATH[] = nothing
 
     _GATE_TASK[] = nothing
     _RUNNING[] = false
@@ -792,6 +794,15 @@ function status()
         println("  PID:       $(getpid())")
         println("  ROUTER:    $rep_ep")
         println("  PUB:       $(_STREAM_ENDPOINT[])")
+        metadata_path = _DISCOVERY_METADATA_PATH[]
+        if metadata_path === nothing
+            discovery = _MODE[] == :tcp && !_LOCAL_TCP_COERCED[] ? "manual" : "disabled"
+            println("  Discovery: $discovery")
+        else
+            exists = isfile(metadata_path)
+            println("  Discovery: $(exists ? "advertised" : "missing")")
+            println("  Metadata:  $metadata_path ($(exists ? "exists" : "missing"))")
+        end
         println("  Mirror:    $(_MIRROR_REPL[])")
         println("  Tools:     $(length(_SESSION_TOOLS[]))")
         println("  Pings:     $(_PING_COUNT[])$(  _LAST_PING_TIME[] > 0 ? " (last $(round(Int, time() - _LAST_PING_TIME[]))s ago)" : "")")
@@ -906,4 +917,3 @@ A tool can use this to distinguish a built-in agent's calls from an external cli
 Kaimon already streams).
 """
 current_agent_id() = let v = get(task_local_storage(), :gate_agent_id, ""); isempty(v) ? nothing : v end
-

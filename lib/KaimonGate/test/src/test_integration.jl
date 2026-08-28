@@ -23,6 +23,12 @@ function zmq_req(sock, msg)
     Serialization.deserialize(IOBuffer(raw))
 end
 
+gate_status() = let pipe = Pipe()
+    redirect_stdout(KaimonGate.status, pipe)
+    close(pipe.in)
+    read(pipe, String)
+end
+
 # ── IPC gate lifecycle ─────────────────────────────────────────────────────────
 
 @testset "IPC gate lifecycle" begin
@@ -166,6 +172,7 @@ end
     @test startswith(rep_endpoint, "tcp://")
     @test !isempty(KaimonGate._STREAM_ENDPOINT[])
     @test startswith(KaimonGate._STREAM_ENDPOINT[], "tcp://")
+    @test occursin("Discovery: manual", gate_status())
 
     ctx = ZMQ.Context()
     req = ZMQ.Socket(ctx, ZMQ.REQ)
@@ -221,6 +228,8 @@ end
         try
             @test KaimonGate._RUNNING[]
             @test !isfile(meta_hidden)            # not advertised
+            status = gate_status()
+            @test occursin("Discovery: disabled", status) && !occursin("Metadata:", status)
         finally
             KaimonGate.stop(); sleep(0.1)
             rm(meta_hidden; force=true)
@@ -234,10 +243,17 @@ end
         sleep(0.15)
         try
             @test isfile(meta_seen)               # advertised by default
+            status = gate_status()
+            @test occursin("Discovery: advertised\n  Metadata:  $meta_seen (exists)", status)
+
+            rm(meta_seen)
+            status = gate_status()
+            @test occursin("Discovery: missing\n  Metadata:  $meta_seen (missing)", status)
         finally
             KaimonGate.stop(); sleep(0.1)
             rm(meta_seen; force=true)
         end
+        @test KaimonGate._DISCOVERY_METADATA_PATH[] === nothing
     end
 end
 
