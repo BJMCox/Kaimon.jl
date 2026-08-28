@@ -763,6 +763,40 @@ function _elicit_session_consent(path::AbstractString)
     return remember ? :always : :once
 end
 
+function _wait_for_managed_session_start(
+    ms::ManagedSession,
+    mgr,
+    display_name::String;
+    timeout::Float64 = 120.0,
+    on_progress::Union{Function,Nothing} = nothing,
+)
+    start = time()
+    on_progress !== nothing && on_progress("Waiting for Julia session to connect...")
+    while time() - start < timeout
+        sleep(2.0)
+        if mgr !== nothing
+            _monitor_managed_sessions!(mgr)
+        end
+        if ms.status == :running && !isempty(ms.session_key)
+            on_progress !== nothing && on_progress(
+                "Julia session '$display_name' connected (session key: $(ms.session_key)).",
+            )
+            return "Session started. Session key: $(ms.session_key)"
+        end
+        if ms.status == :crashed
+            err_msg = isempty(ms.error_log) ? "unknown error" : last(ms.error_log)
+            on_progress !== nothing &&
+                on_progress("Julia session '$display_name' failed to start: $err_msg")
+            return "Error: Session failed to start — $err_msg\nCheck log: $(ms.log_file)"
+        end
+    end
+
+    on_progress !== nothing && on_progress(
+        "Timed out waiting for Julia session '$display_name' to connect after $(Int(timeout))s.",
+    )
+    return "Error: Timed out waiting for session to connect ($(Int(timeout))s). The process may still be starting — check log: $(ms.log_file)"
+end
+
 start_session_tool = @mcp_tool(
     :start_session,
     """Spawn a new Julia session for a project.
@@ -797,6 +831,7 @@ Call with no `project_path` to list allowed projects and their status.""",
     (args) -> begin
         raw_path = get(args, "project_path", "")
         name = get(args, "name", "")
+        on_progress = get(args, "_on_progress", nothing)
 
         # No path → list allowed projects
         if isempty(raw_path)
@@ -880,27 +915,17 @@ Call with no `project_path` to list allowed projects and their status.""",
         lock(MANAGED_SESSIONS_LOCK) do
             push!(MANAGED_SESSIONS, ms)
         end
+        display_name = isempty(name) ? basename(path) : name
+        on_progress !== nothing && on_progress("Starting Julia session '$display_name'...")
         spawn_session!(ms)
 
         # Poll for connection (Pkg.instantiate can be slow)
         mgr = GATE_CONN_MGR[]
-        timeout = 120.0
-        start = time()
-        while time() - start < timeout
-            sleep(2.0)
-            if mgr !== nothing
-                _monitor_managed_sessions!(mgr)
-            end
-            if ms.status == :running && !isempty(ms.session_key)
-                return "Session started. Session key: $(ms.session_key)"
-            end
-            if ms.status == :crashed
-                err_msg = isempty(ms.error_log) ? "unknown error" : last(ms.error_log)
-                return "Error: Session failed to start — $err_msg\nCheck log: $(ms.log_file)"
-            end
-        end
-
-        return "Error: Timed out waiting for session to connect ($(Int(timeout))s). The process may still be starting — check log: $(ms.log_file)"
+        return _wait_for_managed_session_start(
+            ms,
+            mgr,
+            display_name;
+            on_progress,
+        )
     end
 )
-
