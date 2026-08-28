@@ -42,6 +42,23 @@ _call_tool_saved_xdg = get(ENV, "XDG_CONFIG_HOME", nothing)
                 @test result2 isa String
                 @test contains(result2, "ping") || contains(result2, "Ping")
 
+                @testset "ping counts evaluating sessions as connected" begin
+                    mgr = Kaimon.ConnectionManager(sock_dir = mktempdir())
+                    conn = Kaimon.REPLConnection(session_id = "evaluating-session")
+                    conn.status = :evaluating
+                    push!(mgr.connections, conn)
+
+                    old_mgr = Kaimon.GATE_CONN_MGR[]
+                    Kaimon.GATE_CONN_MGR[] = mgr
+                    try
+                        result3 = Kaimon.call_tool(:ping, Dict())
+                        @test occursin("Sessions: 1 connected / 1 total", result3)
+                    finally
+                        Kaimon.GATE_CONN_MGR[] = old_mgr
+                        Kaimon.stop!(mgr)
+                    end
+                end
+
                 # Test error handling - nonexistent tool
                 @test_throws ErrorException Kaimon.call_tool(:nonexistent_tool, Dict())
 

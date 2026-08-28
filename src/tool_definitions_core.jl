@@ -137,7 +137,7 @@ ping_tool = @mcp_tool(
             # Separate extension sessions from regular sessions
             ext_conns = filter(is_extension, all_conns)
             user_conns = filter(!is_extension, all_conns)
-            connected_count = count(c -> c.status == :connected, user_conns)
+            connected_count = count(c -> c.status in (:connected, :evaluating), user_conns)
             # Sort by connected_at descending (newest first)
             sort!(user_conns; by=c -> c.connected_at, rev=true)
             # The gate this agent is bound to (its default for unscoped tools/search),
@@ -903,4 +903,3 @@ Call with no `project_path` to list allowed projects and their status.""",
         return "Error: Timed out waiting for session to connect ($(Int(timeout))s). The process may still be starting — check log: $(ms.log_file)"
     end
 )
-
