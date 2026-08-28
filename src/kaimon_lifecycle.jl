@@ -580,7 +580,59 @@ function _install_profile_hook!()
     return nothing
 end
 
+function _doctor_config_state(path::AbstractString)
+    isfile(path) || return "missing"
+    try
+        JSON.parsefile(path)
+        return "valid"
+    catch
+        return "invalid"
+    end
+end
+
+function _doctor_socket_metadata_count(cache_path::AbstractString)
+    sock_dir = joinpath(cache_path, "sock")
+    isdir(sock_dir) || return 0
+    return count(endswith(".json"), readdir(sock_dir))
+end
+
+function _doctor_report(io::IO; global_manifest::AbstractString = _global_manifest_path())
+    config_path = _global_config_path()
+    cache_path = _kaimon_cache_path()
+    gate = _global_kaimongate_version(global_manifest)
+    gate_version = if gate === nothing
+        "absent"
+    else
+        string(gate.version, gate.is_dev ? " (development)" : "")
+    end
+
+    println(io, "Kaimon doctor")
+    println(io, "  Kaimon version: ", PACKAGE_VERSION)
+    println(io, "  Kaimon source: ", pkgdir(@__MODULE__), " (", version_info(), ")")
+    println(io, "  Config path: ", config_path)
+    println(io, "  Cache path: ", cache_path)
+    println(io, "  Config state: ", _doctor_config_state(config_path))
+    println(io, "  Julia executable: ", joinpath(Sys.BINDIR, "julia"))
+    println(io, "  Global KaimonGate: ", gate_version)
+    println(io, "  Socket metadata: ", _doctor_socket_metadata_count(cache_path))
+    return nothing
+end
+
+_is_doctor_args(args::AbstractVector{<:AbstractString}) = args == ["--doctor"]
+
+function _early_cli_action(
+    args::AbstractVector{<:AbstractString},
+    io::IO = stdout;
+    global_manifest::AbstractString = _global_manifest_path(),
+)
+    _is_doctor_args(args) || return false
+    _doctor_report(io; global_manifest = global_manifest)
+    return true
+end
+
 function (@main)(ARGS)
+    _early_cli_action(ARGS) && return
+
     # Fire-and-forget: resolve the user's global environment in the background.
     # When Kaimon gains new deps, the global env manifest (where Kaimon is dev'd)
     # becomes stale — this ensures `using Kaimon` in startup.jl works next time.
@@ -624,6 +676,7 @@ function (@main)(ARGS)
               -t, --theme NAME            Theme: kokaku, esper, motoko, neuromancer (default: kokaku)
               -r, --revise                Load Revise for live code reloading
               --headless                  Run without TUI (headless MCP server)
+              --doctor                    Report installation diagnostics and exit
               --reset-global-prompt       Re-enable the "add to global env" prompt
               -h, --help                  Show this help""")
             return
@@ -713,4 +766,3 @@ function (@main)(ARGS)
         tui(; port = port, theme_name = theme, revise_polling = _revise_active, revise_mod = _Revise)
     end
 end
-

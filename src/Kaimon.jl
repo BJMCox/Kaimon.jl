@@ -49,6 +49,20 @@ export @mcp_tool, MCPTool
 # Single source of truth for ~/.cache/kaimon (respects XDG_CACHE_HOME).
 # All operational files (logs, sockets, sessions, db, pid files) go here.
 
+function _kaimon_cache_path()
+    # Append "kaimon" under XDG_CACHE_HOME rather than using it verbatim, so we
+    # get our own subdir instead of scattering kaimon.db/sock/sessions.json into
+    # the shared cache root. Mirrors kaimon_config_dir's (correct) handling. (#42)
+    return if Sys.iswindows()
+        joinpath(
+            get(ENV, "LOCALAPPDATA", joinpath(homedir(), "AppData", "Local")),
+            "Kaimon",
+        )
+    else
+        joinpath(get(ENV, "XDG_CACHE_HOME", joinpath(homedir(), ".cache")), "kaimon")
+    end
+end
+
 """
     kaimon_cache_dir() -> String
 
@@ -57,17 +71,7 @@ Respects `XDG_CACHE_HOME` on Unix; uses `LOCALAPPDATA` on Windows.
 Defaults to `~/.cache/kaimon`.
 """
 function kaimon_cache_dir()
-    # Append "kaimon" under XDG_CACHE_HOME rather than using it verbatim, so we
-    # get our own subdir instead of scattering kaimon.db/sock/sessions.json into
-    # the shared cache root. Mirrors kaimon_config_dir's (correct) handling. (#42)
-    dir = if Sys.iswindows()
-        joinpath(
-            get(ENV, "LOCALAPPDATA", joinpath(homedir(), "AppData", "Local")),
-            "Kaimon",
-        )
-    else
-        joinpath(get(ENV, "XDG_CACHE_HOME", joinpath(homedir(), ".cache")), "kaimon")
-    end
+    dir = _kaimon_cache_path()
     mkpath(dir)
     return dir
 end
@@ -75,6 +79,17 @@ end
 # ── Shared config directory ───────────────────────────────────────────────────
 # Single source of truth for ~/.config/kaimon (respects XDG_CONFIG_HOME).
 # All user configuration files (projects.json, config.json, extensions.json) go here.
+
+function _kaimon_config_path()
+    return if Sys.iswindows()
+        joinpath(
+            get(ENV, "APPDATA", joinpath(homedir(), "AppData", "Roaming")),
+            "Kaimon",
+        )
+    else
+        joinpath(get(ENV, "XDG_CONFIG_HOME", joinpath(homedir(), ".config")), "kaimon")
+    end
+end
 
 """
     kaimon_config_dir() -> String
@@ -84,14 +99,7 @@ Respects `XDG_CONFIG_HOME` on Unix; uses `APPDATA` on Windows.
 Defaults to `~/.config/kaimon`.
 """
 function kaimon_config_dir()
-    dir = if Sys.iswindows()
-        joinpath(
-            get(ENV, "APPDATA", joinpath(homedir(), "AppData", "Roaming")),
-            "Kaimon",
-        )
-    else
-        joinpath(get(ENV, "XDG_CONFIG_HOME", joinpath(homedir(), ".config")), "kaimon")
-    end
+    dir = _kaimon_config_path()
     mkpath(dir)
     return dir
 end
@@ -207,6 +215,8 @@ include("kaimon_lifecycle.jl")
 include("precompile.jl")
 
 function __init__()
+    _is_doctor_args(ARGS) && return
+
     # Stamp the real process start for uptime reporting (the const is a
     # precompile-baked placeholder; see tui/io.jl).
     _SERVER_START_TIME[] = Dates.now()

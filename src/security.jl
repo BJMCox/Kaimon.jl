@@ -72,6 +72,8 @@ function get_global_config_path()
     return new_path
 end
 
+_global_config_path() = joinpath(_kaimon_config_path(), "config.json")
+
 const PERSONALITY_EMOTICONS = Dict("dragon" => "🐉", "butterfly" => "🦋", "l33t" => "👻")
 
 """

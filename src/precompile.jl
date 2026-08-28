@@ -30,6 +30,7 @@ using PrecompileTools
         server_started = true,
         server_port = 2828,
         start_time = time(),
+        personality_icon = "⚡",
         server_log = mock_logs,
         activity_feed = mock_activity,
         tool_call_history = mock_tool_history,

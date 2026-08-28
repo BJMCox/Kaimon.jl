@@ -23,7 +23,7 @@ const _TUI_ORIG_STDERR = Ref{Any}(nothing)
 const _TUI_STDERR_TASK = Ref{Union{Task,Nothing}}(nothing)
 const _TUI_STDERR_RUNNING = Ref{Bool}(false)
 
-const _TUI_LOG_PATH = joinpath(kaimon_cache_dir(), "server.log")
+const _TUI_LOG_PATH = joinpath(_kaimon_cache_path(), "server.log")
 
 const _LOG_MAX_BYTES = 10 * 1024 * 1024  # 10 MB
 
