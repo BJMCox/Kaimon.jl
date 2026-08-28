@@ -1,5 +1,6 @@
 using SafeTestsets
 
+@safetestset "Precompile state" include("src/test_precompile.jl")
 @safetestset "Aqua" include("src/test_aqua.jl")
 @safetestset "Type metadata" include("src/test_type_meta.jl")
 @safetestset "Value coercion" include("src/test_coercion.jl")
