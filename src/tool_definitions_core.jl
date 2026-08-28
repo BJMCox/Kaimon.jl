@@ -834,16 +834,9 @@ Call with no `project_path` to list allowed projects and their status.""",
         # (the MANAGED_SESSIONS registry below tracks only agent-spawned sessions
         # and can go stale). No spawn happens here, so no allow-list consent is
         # needed: the session already exists, we're just handing back its key.
-        let mgr = GATE_CONN_MGR[]
-            if mgr !== nothing
-                for conn in connected_sessions(mgr)
-                    isempty(conn.project_path) && continue
-                    if normalize_path(conn.project_path) == path
-                        return "Session already running for this project (session key: $(short_key(conn)))."
-                    end
-                end
-            end
-        end
+        running_key = _connected_project_session_key(path)
+        isempty(running_key) ||
+            return "Session already running for this project (session key: $running_key)."
 
         # Check allowed list. Not yet allowed → ask the user in-band via MCP
         # elicitation (the prompt renders in the agent's own client). "Allow
@@ -904,3 +897,32 @@ Call with no `project_path` to list allowed projects and their status.""",
     end
 )
 
+session_plan_tool = @mcp_tool(
+    :session_plan,
+    """Preview how Kaimon would launch a Julia session for a project.
+
+Resolves the same project launch configuration, command, and path settings as
+`start_session`, but does not spawn Julia or change Kaimon state. The bootstrap
+script and unrelated environment variables are omitted from the result.""",
+    Dict(
+        "type" => "object",
+        "properties" => Dict(
+            "project_path" => Dict(
+                "type" => "string",
+                "description" => "Absolute path to the Julia project directory (must contain Project.toml).",
+            ),
+        ),
+        "required" => ["project_path"],
+    ),
+    (args) -> begin
+        raw_path = get(args, "project_path", "")
+        isempty(raw_path) && return "Error: project_path is required"
+
+        path = normalize_path(raw_path)
+        isdir(path) || return "Error: Directory does not exist: $path"
+        isfile(joinpath(path, "Project.toml")) ||
+            return "Error: No Project.toml found in $path"
+
+        _session_launch_plan(path)
+    end,
+)

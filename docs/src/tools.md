@@ -1,6 +1,6 @@
 # Tool Catalog
 
-Kaimon exposes 49 MCP tools on its default surface, organized into the categories below (plus a handful of advanced/infra tools gated off by default — enable them per project in `.kaimon/tools.json`). Each default tool is available to any MCP client (Claude Code, Claude Desktop, etc.) connected to a running Kaimon server.
+Kaimon exposes 50 MCP tools on its default surface, organized into the categories below (plus a handful of advanced/infra tools gated off by default — enable them per project in `.kaimon/tools.json`). Each default tool is available to any MCP client (Claude Code, Claude Desktop, etc.) connected to a running Kaimon server.
 
 Most tools accept an optional `session` parameter (8-character session key) for routing when multiple Julia processes are connected.
 
@@ -191,6 +191,7 @@ grep_code(pattern="set_bind", query="apply a browser value change to a cell")  #
 | Tool | Description | Key Parameters |
 |------|-------------|----------------|
 | `start_session` | Spawn a managed Julia session for an allowed project. Call with no arguments to list available projects. | `project_path`, `name` |
+| `session_plan` | Preview the resolved Julia command, environment paths, and project state without starting a session. | `project_path` |
 | `check_eval` | Check status of a previous `ex()` evaluation by its eval ID. Returns status, elapsed time, and result preview. | `eval_id` |
 | `extension_info` | List loaded extensions and their tools. With `name`, show detailed tool docs and parameter schemas. | `name` (optional) |
 

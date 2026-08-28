@@ -70,6 +70,14 @@ function _build_session_script(project_path::String;
     """
 end
 
+"""Return the `JULIA_LOAD_PATH` used for spawned sessions."""
+function _session_load_path()
+    gate_env = pkgdir(KaimonGate)
+    return gate_env === nothing ?
+        _join_load_path("@", "@v#.#", "@stdlib") :
+        _join_load_path("@", "@v#.#", "@stdlib", gate_env)
+end
+
 """
     _build_session_env() -> Dict{String,String}
 
@@ -88,13 +96,6 @@ console shows agent eval activity by default), personality emoji, and the Kaimon
 version reported in the session's pong. KaimonGate's default providers read these.
 """
 function _build_session_env()
-    gate_env = pkgdir(KaimonGate)
-    # OS-correct separator (`;` on Windows) — a hardcoded `:` breaks Windows drive
-    # letters and drops @stdlib, so the spawned session can't find its stdlibs/gate.
-    load_path = gate_env === nothing ?
-        _join_load_path("@", "@v#.#", "@stdlib") :
-        _join_load_path("@", "@v#.#", "@stdlib", gate_env)
-
     mirror = try
         get_gate_mirror_repl_preference()
     catch
@@ -112,7 +113,7 @@ function _build_session_env()
     end
 
     env = Dict{String,String}(
-        "JULIA_LOAD_PATH" => load_path,
+        "JULIA_LOAD_PATH" => _session_load_path(),
         "JULIA_PROJECT" => "",
         "KAIMON_GATE_MIRROR_REPL" => mirror ? "1" : "0",
     )
@@ -141,22 +142,33 @@ function _resolve_launch_config(project_path::String)
 end
 
 """
-    _resolve_sysimage(lc::LaunchConfig, project::String) -> String
+    _configured_sysimage_path(lc::LaunchConfig, project::String) -> String
+
+Resolve the configured sysimage to an absolute path without checking or logging.
+"""
+function _configured_sysimage_path(lc::LaunchConfig, project::String)
+    isempty(lc.sysimage) && return ""
+    path = expanduser(lc.sysimage)
+    isabspath(path) || (path = joinpath(project, path))
+    return abspath(path)
+end
+
+"""
+    _resolve_sysimage(lc::LaunchConfig, project::String; warn_missing=true) -> String
 
 Resolve the configured sysimage to an absolute path, or `""` if unset/unusable. A relative
 path is taken against the project root, so a repo's `kaimon.toml` can name the image its own
 build script produces. A configured-but-missing image degrades to the default sysimage with a
 warning rather than failing the spawn — a stale path shouldn't cost the user their session.
 """
-function _resolve_sysimage(lc::LaunchConfig, project::String)
-    isempty(lc.sysimage) && return ""
-    path = expanduser(lc.sysimage)
-    isabspath(path) || (path = joinpath(project, path))
+function _resolve_sysimage(lc::LaunchConfig, project::String; warn_missing::Bool = true)
+    path = _configured_sysimage_path(lc, project)
+    isempty(path) && return ""
     if !isfile(path)
-        _push_log!(:warn, "Sysimage not found, using the default: $path")
+        warn_missing && _push_log!(:warn, "Sysimage not found, using the default: $path")
         return ""
     end
-    return abspath(path)
+    return path
 end
 
 """
@@ -164,14 +176,15 @@ end
 
 Build the Julia command array from a LaunchConfig and boot script.
 """
-function _build_julia_cmd(lc::LaunchConfig, script::String; project::String = "")
+function _build_julia_cmd(lc::LaunchConfig, script::String;
+                          project::String = "", warn_missing_sysimage::Bool = true)
     # Default to the Julia running Kaimon; a configured binary may also be a wrapper
     # script, so long as it forwards its arguments to julia.
     julia_bin = isempty(lc.julia_bin) ? joinpath(Sys.BINDIR, "julia") : expanduser(lc.julia_bin)
     cmd = [julia_bin, "-i"]
 
     # Custom system image (before the boot script, so `using` in it hits the baked code)
-    sysimage = _resolve_sysimage(lc, project)
+    sysimage = _resolve_sysimage(lc, project; warn_missing = warn_missing_sysimage)
     !isempty(sysimage) && push!(cmd, "--sysimage=$sysimage")
 
     # Threads: use config or default to "auto"
@@ -196,6 +209,52 @@ function _build_julia_cmd(lc::LaunchConfig, script::String; project::String = ""
     append!(cmd, ["-e", script])
 
     return cmd
+end
+
+"""Return the live session key for `project`, or `""` when none is connected."""
+function _connected_project_session_key(project::String)
+    mgr = GATE_CONN_MGR[]
+    mgr === nothing && return ""
+    for conn in connected_sessions(mgr)
+        isempty(conn.project_path) && continue
+        normalize_path(conn.project_path) == project && return short_key(conn)
+    end
+    return ""
+end
+
+"""Format an observational preview of the resolved session launch."""
+function _session_launch_plan(project::String)
+    config = _resolve_launch_config(project)
+    command = _build_julia_cmd(
+        config, "<session-bootstrap>";
+        project,
+        warn_missing_sysimage = false,
+    )
+
+    configured_sysimage = _configured_sysimage_path(config, project)
+    sysimage = if isempty(configured_sysimage)
+        "default"
+    elseif isfile(configured_sysimage)
+        "$configured_sysimage (found)"
+    else
+        "$configured_sysimage (missing; omitted from command)"
+    end
+
+    running_key = _connected_project_session_key(project)
+    depot = get(ENV, "JULIA_DEPOT_PATH", "default")
+    return join(String[
+        "Session launch plan",
+        "Project: $project",
+        "Allowlist: $(is_project_allowed(project) ? "allowed" : "not allowed")",
+        "Running: $(isempty(running_key) ? "no" : "yes (session: $running_key)")",
+        "Julia executable: $(command[1])",
+        "Command: $(sprint(show, Cmd(command)))",
+        "Sysimage: $sysimage",
+        "JULIA_LOAD_PATH: $(_session_load_path())",
+        "JULIA_DEPOT_PATH: $depot",
+        "JULIA_PROJECT: cleared",
+        "Startup file: $(config.startup_file ? "yes" : "no")",
+    ], '\n')
 end
 
 """

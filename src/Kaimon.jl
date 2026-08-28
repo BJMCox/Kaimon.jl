@@ -76,6 +76,18 @@ end
 # Single source of truth for ~/.config/kaimon (respects XDG_CONFIG_HOME).
 # All user configuration files (projects.json, config.json, extensions.json) go here.
 
+"""Return the Kaimon config directory path without creating it."""
+function _kaimon_config_dir_path()
+    if Sys.iswindows()
+        joinpath(
+            get(ENV, "APPDATA", joinpath(homedir(), "AppData", "Roaming")),
+            "Kaimon",
+        )
+    else
+        joinpath(get(ENV, "XDG_CONFIG_HOME", joinpath(homedir(), ".config")), "kaimon")
+    end
+end
+
 """
     kaimon_config_dir() -> String
 
@@ -84,14 +96,7 @@ Respects `XDG_CONFIG_HOME` on Unix; uses `APPDATA` on Windows.
 Defaults to `~/.config/kaimon`.
 """
 function kaimon_config_dir()
-    dir = if Sys.iswindows()
-        joinpath(
-            get(ENV, "APPDATA", joinpath(homedir(), "AppData", "Roaming")),
-            "Kaimon",
-        )
-    else
-        joinpath(get(ENV, "XDG_CONFIG_HOME", joinpath(homedir(), ".config")), "kaimon")
-    end
+    dir = _kaimon_config_dir_path()
     mkpath(dir)
     return dir
 end

@@ -152,3 +152,105 @@ end
         @test occursin("--startup-file=yes", s)
     end
 end
+
+@testset "session_plan previews a launch without side effects" begin
+    K = Kaimon
+    proj = mktempdir()
+    depot = mktempdir()
+    image = joinpath(proj, "custom.so")
+    write(joinpath(proj, "Project.toml"), "name = \"PreviewProject\"\n")
+    write(image, "image")
+    write(joinpath(proj, "kaimon.toml"), """
+    [launch]
+    julia_bin = "/opt/julia/bin/julia"
+    sysimage = "custom.so"
+    threads = "4"
+    gcthreads = "2"
+    heap_size_hint = "1G"
+    extra_flags = ["--inline=no"]
+    startup_file = true
+    """)
+
+    @testset "fresh config and cache roots stay absent" begin
+        config_root = mktempdir()
+        cache_root = mktempdir()
+        old_xdg_config = get(ENV, "XDG_CONFIG_HOME", nothing)
+        old_xdg_cache = get(ENV, "XDG_CACHE_HOME", nothing)
+        ENV["XDG_CONFIG_HOME"] = config_root
+        ENV["XDG_CACHE_HOME"] = cache_root
+        try
+            plan_tool = only(filter(t -> t.id == :session_plan, K.collect_tools()))
+            @test occursin("Allowlist: not allowed",
+                           plan_tool.handler(Dict("project_path" => proj)))
+            @test !ispath(joinpath(config_root, "kaimon"))
+            @test !ispath(joinpath(cache_root, "kaimon"))
+
+            projects_path = K.get_projects_config_path()
+            @test isdir(dirname(projects_path))
+        finally
+            old_xdg_config === nothing ? delete!(ENV, "XDG_CONFIG_HOME") :
+                (ENV["XDG_CONFIG_HOME"] = old_xdg_config)
+            old_xdg_cache === nothing ? delete!(ENV, "XDG_CACHE_HOME") :
+                (ENV["XDG_CACHE_HOME"] = old_xdg_cache)
+        end
+    end
+
+    old_xdg = get(ENV, "XDG_CONFIG_HOME", nothing)
+    old_depot = get(ENV, "JULIA_DEPOT_PATH", nothing)
+    old_secret = get(ENV, "KAIMON_SESSION_PLAN_TEST_SECRET", nothing)
+    ENV["XDG_CONFIG_HOME"] = mktempdir()
+    ENV["JULIA_DEPOT_PATH"] = depot
+    ENV["KAIMON_SESSION_PLAN_TEST_SECRET"] = "must-not-appear"
+    try
+        K.kaimon_config_dir()
+        config_path = K.get_projects_config_path()
+        write(config_path,
+              """{"projects":[{"project_path":"$proj","enabled":true}]}""")
+        config_before = read(config_path, String)
+        sessions_before = K.get_managed_sessions()
+        logs_before = lock(K._TUI_LOG_LOCK) do
+            copy(K._TUI_LOG_RING)
+        end
+
+        tools = K.collect_tools()
+        plan_tool = only(filter(t -> t.id == :session_plan, tools))
+        @test plan_tool.parameters["required"] == ["project_path"]
+
+        result = plan_tool.handler(Dict("project_path" => proj))
+        resolved_image = joinpath(realpath(proj), "custom.so")
+        @test occursin("Session launch plan", result)
+        @test occursin("Project: $(realpath(proj))", result)
+        @test occursin("Allowlist: allowed", result)
+        @test occursin("Running: no", result)
+        @test occursin("Julia executable: /opt/julia/bin/julia", result)
+        @test occursin("--sysimage=$resolved_image", result)
+        @test occursin("--project=$(realpath(proj))", result)
+        @test occursin("--startup-file=yes", result)
+        @test occursin("-t 4", result)
+        @test occursin("Sysimage: $resolved_image (found)", result)
+        @test occursin("JULIA_LOAD_PATH: ", result)
+        @test occursin("JULIA_DEPOT_PATH: $depot", result)
+        @test occursin("Startup file: yes", result)
+        @test !occursin("must-not-appear", result)
+        @test !occursin("using KaimonGate", result)
+
+        rm(image)
+        missing_result = plan_tool.handler(Dict("project_path" => proj))
+        @test occursin("Sysimage: $resolved_image (missing; omitted from command)",
+                       missing_result)
+        @test !occursin("--sysimage=", missing_result)
+
+        @test read(config_path, String) == config_before
+        @test K.get_managed_sessions() == sessions_before
+        @test lock(K._TUI_LOG_LOCK) do
+            K._TUI_LOG_RING == logs_before
+        end
+    finally
+        old_xdg === nothing ? delete!(ENV, "XDG_CONFIG_HOME") :
+            (ENV["XDG_CONFIG_HOME"] = old_xdg)
+        old_depot === nothing ? delete!(ENV, "JULIA_DEPOT_PATH") :
+            (ENV["JULIA_DEPOT_PATH"] = old_depot)
+        old_secret === nothing ? delete!(ENV, "KAIMON_SESSION_PLAN_TEST_SECRET") :
+            (ENV["KAIMON_SESSION_PLAN_TEST_SECRET"] = old_secret)
+    end
+end

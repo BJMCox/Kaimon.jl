@@ -164,6 +164,7 @@ function collect_tools()::Vector{MCPTool}
         manage_repl_tool,
         connect_tcp_tool,
         start_session_tool,
+        session_plan_tool,
         set_tty_tool,
         vscode_command_tool,
         list_vscode_commands_tool,

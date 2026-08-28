@@ -43,6 +43,9 @@ end
 
 ProjectEntry(project_path::String, enabled::Bool) = ProjectEntry(project_path, enabled, LaunchConfig())
 
+"""Return the projects config path without creating its parent directory."""
+_projects_config_path() = joinpath(_kaimon_config_dir_path(), "projects.json")
+
 """
     get_projects_config_path() -> String
 
@@ -58,7 +61,7 @@ end
 Load the global projects registry. Returns empty vector if file doesn't exist.
 """
 function load_projects_config()
-    path = get_projects_config_path()
+    path = _projects_config_path()
     isfile(path) || return ProjectEntry[]
     try
         data = JSON.parsefile(path)
@@ -342,7 +345,7 @@ container/VM that is itself the security boundary), where maintaining an explici
 allow-list each session is pointless friction. Defaults to `false`. (#46)
 """
 function projects_allow_any()::Bool
-    path = get_projects_config_path()
+    path = _projects_config_path()
     isfile(path) || return false
     try
         data = JSON.parsefile(path)
