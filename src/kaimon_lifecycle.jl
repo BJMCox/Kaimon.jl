@@ -581,14 +581,6 @@ function _install_profile_hook!()
 end
 
 function (@main)(ARGS)
-    # Fire-and-forget: resolve the user's global environment in the background.
-    # When Kaimon gains new deps, the global env manifest (where Kaimon is dev'd)
-    # becomes stale — this ensures `using Kaimon` in startup.jl works next time.
-    kaimon_dir = dirname(@__DIR__)
-    julia = joinpath(Sys.BINDIR, "julia")
-    cmd = `$julia --startup-file=no --project=$kaimon_dir -e "using Pkg; Pkg.resolve(io=devnull); Pkg.instantiate(io=devnull)"`
-    run(pipeline(cmd; stdout=devnull, stderr=devnull); wait=false)
-
     cli_port = nothing
     theme = nothing
     headless = false
@@ -597,12 +589,32 @@ function (@main)(ARGS)
     i = 1
     while i <= length(ARGS)
         arg = ARGS[i]
-        if arg in ("--port", "-p") && i < length(ARGS)
+        if arg in ("--port", "-p")
+            if i == length(ARGS) || startswith(ARGS[i + 1], "-")
+                println(stderr, "Option $arg requires a value")
+                return 1
+            end
             i += 1
-            cli_port = parse(Int, ARGS[i])
-        elseif arg in ("--theme", "-t") && i < length(ARGS)
+            cli_port = tryparse(Int, ARGS[i])
+            if cli_port === nothing
+                println(stderr, "Invalid port: $(ARGS[i])")
+                return 1
+            end
+            if !(1 <= cli_port <= 65535)
+                println(stderr, "Port must be between 1 and 65535: $(ARGS[i])")
+                return 1
+            end
+        elseif arg in ("--theme", "-t")
+            if i == length(ARGS) || startswith(ARGS[i + 1], "-")
+                println(stderr, "Option $arg requires a value")
+                return 1
+            end
             i += 1
             theme = Symbol(ARGS[i])
+            if all(t -> t.name != string(theme), Tachikoma.ALL_THEMES)
+                println(stderr, "Unknown theme: $(ARGS[i])")
+                return 1
+            end
         elseif arg in ("--revise", "-r")
             use_revise = true
         elseif arg == "--headless"
@@ -612,7 +624,10 @@ function (@main)(ARGS)
             _set_gate_setup_version(0)
             _set_gate_upgrade_dismissed_version("")
             println("Reset: Kaimon will re-check your gate setup on next start.")
-            return
+            return 0
+        elseif arg == "--version"
+            println("Kaimon $PACKAGE_VERSION")
+            return 0
         elseif arg in ("--help", "-h")
             println("""
             Kaimon — persistent MCP server with terminal dashboard
@@ -625,14 +640,23 @@ function (@main)(ARGS)
               -r, --revise                Load Revise for live code reloading
               --headless                  Run without TUI (headless MCP server)
               --reset-global-prompt       Re-enable the "add to global env" prompt
+              --version                   Show version
               -h, --help                  Show this help""")
-            return
+            return 0
         else
-            println("Unknown argument: $arg")
-            return
+            println(stderr, "Unknown argument: $arg")
+            return 1
         end
         i += 1
     end
+
+    # Fire-and-forget: resolve the user's global environment in the background.
+    # When Kaimon gains new deps, the global env manifest (where Kaimon is dev'd)
+    # becomes stale — this ensures `using Kaimon` in startup.jl works next time.
+    kaimon_dir = dirname(@__DIR__)
+    julia = joinpath(Sys.BINDIR, "julia")
+    cmd = `$julia --startup-file=no --project=$kaimon_dir -e "using Pkg; Pkg.resolve(io=devnull); Pkg.instantiate(io=devnull)"`
+    run(pipeline(cmd; stdout=devnull, stderr=devnull); wait=false)
 
     # Resolve port: CLI arg > config.json > default 2828
     port = if cli_port !== nothing
@@ -713,4 +737,3 @@ function (@main)(ARGS)
         tui(; port = port, theme_name = theme, revise_polling = _revise_active, revise_mod = _Revise)
     end
 end
-
