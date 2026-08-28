@@ -1027,7 +1027,7 @@ function _handle_gate_tool_sse(
                 quiet = get(args, "q", true)
                 silent = get(args, "s", false)
                 max_output = min(get(args, "max_output", 6000), 25000)
-                ses = get(args, "ses", "")
+                ses = get(args, "session", get(args, "ses", ""))
                 main_thread = get(args, "mt", false)
                 execute_via_gate_streaming(
                     code;

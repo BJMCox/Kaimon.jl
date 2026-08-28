@@ -55,7 +55,8 @@ _call_tool_saved_xdg = get(ENV, "XDG_CONFIG_HOME", nothing)
 
             try
                 # Test tool with args signature
-                result = Kaimon.call_tool(:ex, Dict("e" => "2 + 2", "s" => true))
+                result = Kaimon.call_tool(
+                    :ex, Dict("e" => "2 + 2", "s" => true, "session" => "test"))
                 @test result isa String
 
                 # Omitting `e` must return a CLEAR ERROR, not silently run an empty eval
@@ -119,4 +120,9 @@ end
     @test code2 === nothing
     @test occursin("requires the Julia code in the `e`", err2)
     @test !occursin("`code`", err2)  # no hint when `code` wasn't the mistake
+
+    both_aliases = Dict("e" => "1", "session" => "a", "ses" => "b")
+    _, alias_err = Kaimon._ex_code_or_error(both_aliases)
+    @test alias_err == "Error: `ex` accepts either `session` or `ses`, not both."
+    @test haskey(Kaimon.repl_tool.parameters["properties"], "session")
 end

@@ -435,6 +435,8 @@ agent instead of silently dispatching an empty eval (which runs nothing and show
 bare `agent>`). A common slip is passing the code as `code`, so the error calls that out.
 """
 function _ex_code_or_error(args)
+    haskey(args, "session") && haskey(args, "ses") &&
+        return (nothing, "Error: `ex` accepts either `session` or `ses`, not both.")
     haskey(args, "e") && return (string(args["e"]), nothing)
     hint = haskey(args, "code") ?
            " (You passed `code` — this tool takes the code in `e`.)" : ""
@@ -475,6 +477,10 @@ mt=true: routes eval through the REPL backend (thread 1). ALWAYS use mt=true for
                 "type" => "string",
                 "description" => "Session key (8-char ID from resources/list). Required when multiple sessions are connected.",
             ),
+            "session" => Dict(
+                "type" => "string",
+                "description" => "Alias for `ses`. Do not pass both names.",
+            ),
             "mt" => Dict(
                 "type" => "boolean",
                 "description" => "Main-thread mode: routes eval through the REPL backend (thread 1). Required for GLMakie/GLFW and other libraries that need the main thread. Default: false.",
@@ -489,7 +495,7 @@ mt=true: routes eval through the REPL backend (thread 1). ALWAYS use mt=true for
             expr_str, ex_err = _ex_code_or_error(args)
             ex_err === nothing || return ex_err
             max_output = get(args, "max_output", 6000)
-            ses = get(args, "ses", "")
+            ses = get(args, "session", get(args, "ses", ""))
             main_thread = get(args, "mt", false)
 
             # Enforce hard limit
@@ -903,4 +909,3 @@ Call with no `project_path` to list allowed projects and their status.""",
         return "Error: Timed out waiting for session to connect ($(Int(timeout))s). The process may still be starting — check log: $(ms.log_file)"
     end
 )
-
