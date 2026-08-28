@@ -21,7 +21,7 @@ function gate_diagnostic(sock_file::String = ""; timeout_ms::Int = 5000)
         joinpath(
             get(ENV, "LOCALAPPDATA", joinpath(homedir(), "AppData", "Local")),
             "Kaimon",
-        ) : joinpath(homedir(), ".cache", "kaimon"),
+        ) : joinpath(get(ENV, "XDG_CACHE_HOME", joinpath(homedir(), ".cache")), "kaimon"),
         "sock",
     )
 
